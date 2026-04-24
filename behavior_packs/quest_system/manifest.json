@@ -1,0 +1,42 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "./ BP",
+    "description": "Generated from npx create-mc-bedrock",
+    "uuid": "2ee93b79-dc3f-4a39-9395-3c966ea12580",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      26,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "description": "Generated from npx create-mc-bedrock",
+      "language": "javascript",
+      "type": "script",
+      "uuid": "e50dea41-af38-4754-b240-3f565a36da52",
+      "version": [
+        1,
+        0,
+        0
+      ],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.6.0"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "2.0.0"
+    }
+  ]
+}

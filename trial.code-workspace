@@ -1,0 +1,15 @@
+{
+  "folders": [
+    {
+      "name": "Trial (Quest System)",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "search.exclude": {
+      "**/node_modules": true,
+      "**/dist": true,
+      "**/lib": true
+    }
+  }
+}

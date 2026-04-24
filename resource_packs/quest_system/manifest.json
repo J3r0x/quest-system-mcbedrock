@@ -1,0 +1,40 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "./ RP",
+    "description": "Generated from npx create-mc-bedrock",
+    "uuid": "ca58a4c5-2159-4989-967e-32705cb37cd8",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      20,
+      30
+    ]
+  },
+  "modules": [
+    {
+      "description": "Generated from npx create-mc-bedrock",
+      "type": "resources",
+      "uuid": "29f4c033-4ed5-4cff-8e2b-da05ea3edc2b",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "uuid": "2ee93b79-dc3f-4a39-9395-3c966ea12580",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ]
+}
