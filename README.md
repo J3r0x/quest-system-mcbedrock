@@ -1,21 +1,18 @@
-# Quest System — Minecraft Bedrock Add-on
+# QuestForge — Quest Framework for Minecraft Bedrock
 
-A quest system for Minecraft Bedrock Edition, built with TypeScript and the Scripting API. Features quest chains, time limits, repeatable quests, a full in-game UI, and player statistics.
+A **complete, extensible quest framework** for Minecraft Bedrock Edition, built with TypeScript and the Scripting API 2.7.0. Features a pluggable tracker system, event-driven architecture, 11 game modules, and a fluent DSL for defining quests.
 
 ---
 
-## Features
+## Architecture
 
-- **Quest chains** — completing one quest automatically unlocks the next
-- **Time-limited quests** — quests with countdown timers that fail on expiry
-- **Repeatable quests** — quests that can be replayed after a cooldown
-- **Fail conditions** — custom logic that fails a quest mid-progress (e.g., leaving a dimension)
-- **Staged requirements** — later objectives are hidden until earlier ones are done (`showCondition`)
-- **Quest Journal** — in-game book item that opens a 4-tab UI (Active / Completed / Failed / Stats)
-- **Player statistics** — tracks total completions, failures, current streak, and best streak
-- **Screen notifications** — title/subtitle pop-ups on quest start, completion, and failure
-- **Action bar** — live progress and time remaining shown while quests are active
-- **Admin commands** — `/scriptevent` commands for starting, completing, resetting, and inspecting quests
+```
+main.ts  →  QuestEngine  →  EventBus  →  11 Modules (notifications, progression, daily, …)
+              ↕                      
+         TrackerRegistry (11 built-in trackers)
+              ↕
+         Persistence v2 (versioned, chunked DP store)
+```
 
 ---
 
@@ -23,180 +20,115 @@ A quest system for Minecraft Bedrock Edition, built with TypeScript and the Scri
 
 ```
 scripts/
-├── main.ts                 Entry point — wires up events, commands, and first-spawn logic
-└── quest/
-    ├── types.ts            All shared TypeScript interfaces and type definitions
-    ├── QuestManager.ts     Core quest lifecycle (start, tick, complete, fail, persist)
-    ├── QuestUI.ts          In-game UI — Quest Journal with 4 tabs and stats screen
-    ├── persistence.ts      Load/save quest state to player dynamic properties
-    └── registry.ts         All quest definitions and the Nether expedition chain
+├── main.ts                          Bootstrap
+├── framework/                        THE FRAMEWORK
+│   ├── index.ts                      Public API facade
+│   ├── QuestEngine.ts                Quest lifecycle
+│   ├── EventBus.ts                   Typed pub/sub
+│   ├── TrackerRegistry.ts            Pluggable trackers
+│   ├── builder.ts                    Fluent DSL
+│   ├── types.ts                      Type definitions (v2)
+│   ├── trackers/index.ts            11 built-in trackers
+│   └── persistence/store.ts          Versioned KV store + chunking
+├── modules/                          GAMEPLAY
+│   ├── notifications/                Titles, sounds, particles
+│   ├── progression/                  XP, levels
+│   ├── daily/                        Daily rotation
+│   ├── leaderboard/                  Top 10 + speed records
+│   ├── procedural/                   Generated contracts
+│   ├── npc/                          Quest givers
+│   ├── party/                        Co-op parties
+│   ├── community/                    Server-wide objectives
+│   ├── season/                       Season pass (20 tiers)
+│   ├── achievements/                 8 achievements + titles
+│   ├── waypoints/                    Compass + particles
+│   └── editor/                       In-game quest editor
+├── ui/
+│   └── Journal.ts                    8-tab journal UI
+└── content/
+    └── quests/index.ts               Campaign + daily quests (DSL)
 ```
 
 ---
 
-## Quests
+## Quick Start
 
-| Quest | Type | Key Mechanic |
-|---|---|---|
-| Woodcutter | Repeatable (5 min cd) | Break 10 oak logs |
-| Zombie Slayer | Repeatable (10 min cd) | Kill 5 zombies |
-| Overworld Defender | Time-limited (15 min) + Fail condition | Kill 10 skeletons & 5 spiders without leaving the Overworld |
-| Miner | Chain starter | Mine stone → iron → diamond ore; unlocks Nether chain |
-| [1/3] Nether Preparation | Chain | Mine obsidian, collect iron, craft flint & steel |
-| [2/3] Into the Nether | Chain + Fail condition | Kill blazes & wither skeletons without leaving the Nether |
-| [3/3] Nether Warlord | Chain + Fail condition | Eliminate ghasts, blazes, and wither skeletons — final boss quest |
+```ts
+import { quest, kill, item, xpReward } from "./framework/builder";
+
+const myQuest = quest("slay_dragon")
+  .title("Slay the Dragon")
+  .desc("Defeat the Ender Dragon.")
+  .category("story")
+  .objective(kill("minecraft:ender_dragon", 1))
+  .reward(item("minecraft:diamond", 64))
+  .xp(1000)
+  .timeLimit(20 * 60 * 30)
+  .build();
+
+engine.registerDefinition(myQuest);
+engine.startQuest(player, "slay_dragon");
+```
 
 ---
 
-## Architecture
+## Features
 
-### QuestManager
+### Framework
+- Quest chains, time limits, repeatable quests, fail conditions, staged requirements
+- 11 pluggable trackers (kill, break, place, collect, use, consume, interact, travel, location, dimension, deliver)
+- EventBus-driven architecture (engine emits, modules subscribe)
+- DSL builder: `quest().title().objective().reward().xp().build()`
+- Persistence v2 with schema versioning, chunking for >32KB values, auto-migration
 
-Central state machine. Each active quest is tracked as an `ActiveQuestState` keyed by `{playerId}:{questId}`. On every tick interval it:
-
-1. Checks fail conditions for all active quests
-2. Checks time limits and fails quests that expired
-3. Checks repeatable cooldowns and auto-restarts quests when the cooldown expires
-4. Updates the action bar for each player
-
-State is persisted to player dynamic properties so progress survives world reloads.
-
-### Persistence
-
-All state is stored in player dynamic properties:
-
-| Key | Contents |
+### Game Modules
+| Module | Key Feature |
 |---|---|
-| `qs:active` | JSON array of active quest IDs |
-| `qs:completed` | JSON array of completed quest IDs |
-| `qs:failed` | JSON array of failed quest IDs |
-| `qs:stats` | JSON object with `completed`, `failed`, `streak`, `bestStreak` |
-| `qs:p:{questId}` | JSON map of requirement progress |
-| `qs:t:{questId}` | Tick timestamp when the quest started (for time limits) |
-| `qs:cd:{questId}` | Tick timestamp when the cooldown expires (for repeatables) |
-
----
-
-## Defining a Quest
-
-```ts
-const MY_QUEST: QuestDefinition = {
-  id: "my_quest_01",
-  title: "My Quest",
-  description: "Do something cool.",
-  requirements: [
-    {
-      id: "kills",
-      type: "counter",
-      label: "Kill creepers",
-      tracker: { type: "entity_kill", entityTypeId: "minecraft:creeper" },
-      target: 3,
-    },
-    {
-      id: "collect",
-      type: "counter",
-      label: "Collect gunpowder",
-      tracker: { type: "item_collect", itemTypeId: "minecraft:gunpowder" },
-      target: 3,
-      showCondition: ["kills"], // hidden until "kills" is done
-    },
-  ],
-  rewards: [
-    { type: "item", itemTypeId: "minecraft:emerald", amount: 5 },
-  ],
-  timeLimit: 20 * 60 * 10,                   // optional: 10-minute time limit
-  repeatable: { cooldownTicks: 20 * 60 * 5 }, // optional: repeatable, 5-min cooldown
-};
-```
-
-Add it to the list passed to `buildQuests()` / `new QuestManager()`.
-
-### Tracker types
-
-| Type | Triggers on |
-|---|---|
-| `block_break` | Player breaks a specific block |
-| `entity_kill` | Player kills a specific entity |
-| `item_collect` | Player picks up a specific item |
-| `custom` | Any event you wire up yourself |
-
-Custom trackers receive a `playerId` and an `emit` callback, and must return an unsubscribe function:
-
-```ts
-tracker: {
-  type: "custom",
-  subscribe: (playerId, emit) => {
-    const handler = world.afterEvents.someEvent.subscribe((ev) => {
-      if (ev.player.id !== playerId) return;
-      emit(1); // advance by 1
-    });
-    return () => world.afterEvents.someEvent.unsubscribe(handler);
-  },
-}
-```
-
-### Fail conditions
-
-Polled every tick. If the check returns `true`, the quest fails immediately.
-
-```ts
-failConditions: [
-  {
-    id: "left_overworld",
-    check: (playerId) => {
-      const player = world.getAllPlayers().find((p) => p.id === playerId);
-      return player !== undefined && player.dimension.id !== "minecraft:overworld";
-    },
-    reason: "You left the Overworld",
-  },
-],
-```
+| Daily | 3/day from 8-quest pool, deterministic rotation, bonus |
+| Leaderboard | Top 10 + speed records per quest |
+| Procedural | Random contracts scaled to player level |
+| NPC | Bind quests to tagged entities (`qs:giver:name`) |
+| Party | Create/invite/accept/leave; shared progress |
+| Community | Server-wide objectives, milestones, global rewards |
+| Season | 30-day pass, 20 tiers, claimable rewards |
+| Achievements | 8 unlocks + cosmetic titles |
+| Waypoints | Compass HUD + particle trails |
+| Editor | In-game admin tool (data-driven, persisted) |
 
 ---
 
 ## Admin Commands
 
-All commands use `/scriptevent` and require operator permissions.
-
-| Command | Description |
-|---|---|
-| `/scriptevent qs:ui` | Open the Quest Journal UI |
-| `/scriptevent qs:journal` | Give yourself a Quest Journal book |
-| `/scriptevent qs:stats` | Open the stats screen |
-| `/scriptevent qs:start <quest_id>` | Force-start a quest |
-| `/scriptevent qs:complete <quest_id>` | Force-complete a quest |
-| `/scriptevent qs:reset <quest_id>` | Reset and restart a quest |
+```
+/scriptevent qs:ui
+/scriptevent qs:start <id>
+/scriptevent qs:complete <id>
+/scriptevent qs:reset <id>
+/scriptevent qs:editor          (requires qs:admin tag)
+/scriptevent qs:party create|invite <player>|accept|leave
+```
 
 ---
 
-## Setup & Development
+## Persistence
 
-**Requirements:** Node.js, Minecraft Bedrock 1.26+
+### Player Properties
+`qs:active`, `qs:completed`, `qs:failed`, `qs:stats` (completed, failed, streak, bestStreak, xp, level, seasonXp, unlockedTitles), `qs:p:{questId}`, `qs:t:{questId}`, `qs:cd:{questId}`, `qs:travel:{questId}`, `qs:daily:day`, `qs:daily:bonus:{day}`, `qs:season:xp`, `qs:season:tiers`, `qs:achievements`
+
+### World Properties
+`qs:lb:{playerId}`, `qs:rec:{questId}`, `qs:community:active`, `qs:season:state`, `qs:party:{partyId}`, `qs:custom:quests`, `qs:v`
+
+---
+
+## Development
 
 ```bash
-# Install dependencies
 npm install
-
-# Build
 npm run build
-
-# Build and deploy to local Minecraft installation
 npm run local-deploy
-
-# Package as .mcaddon
 npm run mcaddon
 ```
 
-The deploy command copies the behavior pack and compiled scripts directly into:
-```
-%AppData%\Minecraft Bedrock\Users\Shared\games\com.mojang\development_behavior_packs\quest_system
-```
+**Requirements:** Node.js 18+, Minecraft Bedrock 1.26+
 
----
-
-## Tech Stack
-
-- **Language:** TypeScript 5.5, compiled to ES2015
-- **API:** `@minecraft/server` v2.6.0, `@minecraft/server-ui` v2.0.0
-- **Build:** `@minecraft/core-build-tasks` (just-scripts + esbuild)
-- **Min engine version:** 1.26.0
+**Tech:** TypeScript 5.5 | `@minecraft/server` v2.7.0 | `@minecraft/server-ui` v2.0.0
